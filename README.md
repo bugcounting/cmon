@@ -72,46 +72,23 @@ next to provision the scope's directories and write the config skeleton. For the
 scope that means `/etc/cmon` (config and specs) and `/var/lib/cmon` (database); until you
 run setup, `/etc/cmon` does not exist. The Quick start below shows the exact commands.
 
-### Install directly from GitHub 🔑
+### Install directly from GitHub 📥
 
-With an SSH key authorized for the repository, `uv` installs `cmon` straight from GitHub:
-no manual clone needed.
+`cmon` is a public repository, so `uv` installs it straight from GitHub over HTTPS: no
+manual clone, no SSH key, and no credentials.
 
 ```bash
 # Current user (binary in ~/.local/bin).
-uv tool install git+ssh://git@github.com/bugcounting/cmon.git
+uv tool install git+https://github.com/bugcounting/cmon.git
 
 # OR system-wide, shared by root and every user.
 sudo env "PATH=$HOME/.local/bin:$PATH" \
      UV_TOOL_BIN_DIR=/usr/local/bin UV_TOOL_DIR=/opt/cmon \
-     uv tool install git+ssh://git@github.com/bugcounting/cmon.git
+     uv tool install git+https://github.com/bugcounting/cmon.git
 ```
 
 Pin a tag or branch by appending `@<ref>`, e.g. `...cmon.git@v0.1.0`. Upgrade later
 by re-running the command with `--reinstall`.
-
-#### Root install with your own SSH key
-
-The system-wide command runs `git` as root, which has neither your ssh-agent nor your
-`known_hosts`. Forward your agent so root uses the key GitHub already authorized (the one
-loaded in your agent), and let `ssh` trust the host without prompting:
-
-```bash
-sudo env "PATH=$HOME/.local/bin:$PATH" "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" \
-     "GIT_SSH_COMMAND=ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new" \
-     UV_TOOL_BIN_DIR=/usr/local/bin UV_TOOL_DIR=/opt/cmon \
-     uv tool install git+ssh://git@github.com/bugcounting/cmon.git
-```
-
-Root can read your agent socket, so `ssh` gets the already-unlocked authorized key.
-`BatchMode=yes` turns any prompt into an instant error instead of a hang, and
-`StrictHostKeyChecking=accept-new` trusts github.com on first use (root's `known_hosts`
-lacks it) while still rejecting a changed key later.
-
-Confirm the right key is loaded first with `ssh-add -l`. Pointing `git` at a key file with
-`-i <keyfile>` instead only works when that exact file is the authorized key: otherwise
-`ssh` falls through to a password prompt with no terminal to answer it, and the install
-appears to hang at `Resolving dependencies`.
 
 ## Quick start (user scope) 🚀
 
