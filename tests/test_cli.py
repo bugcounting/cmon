@@ -124,6 +124,27 @@ def test_add_rejects_bad_interval(scope: Path) -> None:
     assert not (_user_paths().monitors_dir / "c.py").exists()
 
 
+def test_add_builtin_registers_the_bundled_heartbeat(scope: Path) -> None:
+    user("setup", "--no-service")
+    assert user("add", "--builtin", "heartbeat", "--config", "at=mon 13:00") == 0
+    # The bundled spec is copied into the scope under its builtin name.
+    assert (_user_paths().monitors_dir / "heartbeat.py").exists()
+
+
+def test_add_builtin_rejects_unknown_name(
+    scope: Path, capsys: pytest.CaptureFixture
+) -> None:
+    user("setup", "--no-service")
+    assert user("add", "--builtin", "nope") == 2  # ConfigError exits 2
+    assert "available" in capsys.readouterr().err  # error names the known builtins
+
+
+def test_add_requires_exactly_one_of_spec_or_builtin(scope: Path) -> None:
+    user("setup", "--no-service")
+    assert user("add") == 2  # neither a path nor --builtin
+    assert user("add", COUNTER, "--builtin", "heartbeat") == 2  # both at once
+
+
 def test_observe_changes_nothing(scope: Path, capsys: pytest.CaptureFixture) -> None:
     user("setup", "--no-service")
     user("add", COUNTER, "--name", "c")

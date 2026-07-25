@@ -64,7 +64,7 @@ cmon --help
 
 `uv` downloads a suitable Python automatically, so `python`, `pip`, and a compiler are not
 required. To upgrade later, re-run the same `uv tool install .` with `--reinstall`. When an
-upgrade changes an on-disk format, cmon warns you on the next run: see
+upgrade changes an on-disk format, `cmon` warns you on the next run: see
 [UPGRADING.md](UPGRADING.md) for what the warning means and how to clear it.
 
 Installing only places the binary: it does not create any data root. Run `cmon setup`
@@ -90,17 +90,24 @@ sudo env "PATH=$HOME/.local/bin:$PATH" \
 Pin a tag or branch by appending `@<ref>`, e.g. `...cmon.git@v0.1.0`. Upgrade later
 by re-running the command with `--reinstall`.
 
+Built-in monitors like `heartbeat` ship inside the package, so `cmon add --builtin
+heartbeat` works even from this install, where no `monitors/` tree is on disk.
+
 ## Quick start (user scope) 🚀
 
 ```bash
 cmon --user setup --no-service      # create the database, dirs, and config skeleton
 $EDITOR ~/.config/cmon/config.toml  # set the notify command (and its env file)
-cmon --user add monitors/disk.py --config threshold=90
-cmon --user observe disk            # dry run: what the probe sees, no changes
-cmon --user test disk               # run its step() self-tests (add --send to deliver)
+cmon --user add --builtin heartbeat --config at="mon 13:00"  # bundled: check everything works
+cmon --user observe heartbeat       # dry run: what the probe sees, no changes
+cmon --user test heartbeat          # run its step() self-tests (add --send to deliver)
 cmon --user setup                   # write and enable the dispatcher timer
 systemctl --user list-timers        # confirm cmon.timer is armed
 ```
+
+The first monitor to register is the [heartbeat](#heartbeat-your-first-monitor-):
+it is bundled with `cmon`, so `--builtin heartbeat` works on any install, and its first
+send confirms the whole path end to end before you rely on it for real alerts.
 
 The first `setup --no-service` provisions the data root only, so you can set the notify
 config and register monitors before anything polls. The final `setup` (no flag) then
@@ -113,10 +120,35 @@ is optional). This creates `/etc/cmon` and `/var/lib/cmon`:
 ```bash
 sudo cmon setup --no-service        # create /etc/cmon, /var/lib/cmon, and the config skeleton
 sudoedit /etc/cmon/config.toml      # set the notify command (and its env file)
-sudo cmon add monitors/disk.py --config threshold=90
+sudo cmon add --builtin heartbeat --config at="mon 13:00"
 sudo cmon setup                     # write and enable the dispatcher timer
 systemctl list-timers cmon.timer    # confirm it is armed
 ```
+
+## Heartbeat: your first monitor 🫀
+
+The `heartbeat` monitor sends an unconditional notification on a schedule. Install it
+first on every host: silence from a monitor is ambiguous, since no alerts can mean all is
+well *or* that polling or notifications have quietly broken. A periodic ping resolves that
+ambiguity, so a regular heartbeat is a simple, continuous check that `cmon` and its
+notification path still work.
+
+It ships bundled, so `cmon add --builtin heartbeat` works no matter how cmon was installed:
+
+```bash
+# Match cmon's own scope. --user shown; drop it (or use sudo) for a system install.
+cmon --user add --builtin heartbeat --config at="mon 13:00"
+```
+
+- `at` is the schedule: a local time of day with an optional weekday list, for example
+  `"mon 13:00"` (weekly), `"13:00"` (daily), or `"mon,thu 13:00"` (twice a week).
+  Default: `"mon 13:00"`.
+- `priority` (optional) sets the `ntfy` priority, so a routine ping can be routed quietly.
+
+The monitor sends once immediately on registration, confirming the path at install time,
+then once per scheduled slot. A failed send stays owed and is retried on the next poll,
+and the message reports any delay. cmon checks whether a heartbeat is due every hour
+(independently of the schedule), so a due one goes out within about an hour of its slot.
 
 ## Commands 🛠️
 
@@ -124,7 +156,7 @@ systemctl list-timers cmon.timer    # confirm it is armed
 |---|---|
 | `setup [--no-enable] [--no-service] [--upgrade]` | provision the data root, then write and enable the dispatcher timer (`--no-service`: data root only; `--no-enable`: write units without enabling; `--upgrade`: restamp an existing data root to this cmon's format, see [UPGRADING.md](UPGRADING.md)) |
 | `teardown [--force] [--purge]` | reverse `setup`: remove the timer and data root (`--force`: proceed even with monitors registered; `--purge`: also delete the generated `config.toml`). Never deletes a user-authored file left in a scope dir |
-| `add <spec.py> [--interval 5m] [--name N] [--config k=v ...]` | register a monitor |
+| `add (<spec.py> \| --builtin <name>) [--interval 5m] [--name N] [--config k=v ...]` | register a monitor from a spec file/package path, or a bundled builtin like `heartbeat` |
 | `remove`/`disable <name>` | unregister or pause a registered monitor |
 | `enable <name> [--reset]` | re-enable a monitor; `--reset` also clears its state and history and reschedules it to run now |
 | `list` | list monitors with cadence, next due, and last status |

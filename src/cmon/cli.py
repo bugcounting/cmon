@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Final
 
 from cmon import __version__, db, runner, scheduler, state, style, systemd
+from cmon.builtin import resolve_builtin
 from cmon.config import (
     CONFIG_SKELETON,
     AppConfig,
@@ -216,12 +217,19 @@ def cmd_teardown(args: argparse.Namespace) -> int:
 
 
 def cmd_add(args: argparse.Namespace) -> int:
-    """Register a monitor from a spec file or package, copying it into the scope."""
+    """Register a monitor from a spec file or a builtin, copying it into the scope."""
     paths: Paths = args.paths
-    source = Path(args.spec).expanduser().resolve()
-    if not source.is_file() and not source.is_dir():
-        raise ConfigError(f"spec not found: {source}")
-    name = args.name or source.stem
+    if bool(args.spec) == bool(args.builtin):
+        raise ConfigError("give a spec path or --builtin NAME, not both or neither")
+    if args.builtin:
+        source = resolve_builtin(args.builtin)
+        default_name = args.builtin
+    else:
+        source = Path(args.spec).expanduser().resolve()
+        if not source.is_file() and not source.is_dir():
+            raise ConfigError(f"spec not found: {source}")
+        default_name = source.stem
+    name = args.name or default_name
     config = _parse_config(args.config)
 
     # Validate by loading it now, and read its default interval, so a broken spec is
@@ -605,7 +613,13 @@ def build_parser() -> argparse.ArgumentParser:
     add = sub.add_parser("add", help="register a monitor from a spec file or package")
     add.add_argument(
         "spec",
+        nargs="?",
         help="path to the monitor spec (.py file, or a package dir with monitor.py)",
+    )
+    add.add_argument(
+        "--builtin",
+        metavar="NAME",
+        help="register a bundled monitor by name (e.g. heartbeat) instead of a path",
     )
     add.add_argument(
         "--interval", help="poll cadence, e.g. 5m (default: the spec's own)"
