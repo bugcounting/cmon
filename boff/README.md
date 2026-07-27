@@ -5,11 +5,13 @@ Everything a coding assistant needs to write a `cmon` monitor, packaged as a
 the monitor: that folder need not be inside a `cmon` checkout.
 
 ```bash
-uvx --from bun-off boff deploy https://github.com/bugcounting/cmon/boff --platform claude
+uvx --from 'bun-off>=0.3.1' boff deploy https://github.com/bugcounting/cmon/boff --platform claude
 ```
 
-Requires **Bun Off 0.3.0 or later**: the skill ships reference documents and templates
-alongside its `SKILL.md`, which earlier versions cannot deploy.
+Requires **Bun Off 0.3.1 or later**. 0.3.0 is the release that lets a skill ship the reference
+documents and templates this one is built around, but it also copies anything else it finds in
+the folder: run the templates' tests from a local checkout under 0.3.0 and the resulting
+`__pycache__` deploys along with them. 0.3.1 skips build droppings.
 
 Use `--platform opencode` or `--platform antigravity` instead, or repeat the flag for several
 at once. To work from a local checkout, point at the folder:

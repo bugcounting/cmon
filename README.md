@@ -236,7 +236,7 @@ tests, and the runbook. It installs with [Bun Off](https://github.com/atom-sw/bu
 covers Claude Code, OpenCode, and the Antigravity CLI:
 
 ```bash
-uvx --from 'bun-off>=0.3.0' boff deploy https://github.com/bugcounting/cmon/boff --platform claude
+uvx --from 'bun-off>=0.3.1' boff deploy https://github.com/bugcounting/cmon/boff --platform claude
 ```
 
 See [boff/README.md](boff/README.md).

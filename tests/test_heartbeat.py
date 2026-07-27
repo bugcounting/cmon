@@ -19,6 +19,7 @@ from cmon.spec import Context
 
 TZ = "Europe/Zurich"  # a zone with DST, so the DST cases are meaningful
 AT = "mon 09:00"
+NOW = "2026-07-23 14:30"  # a Thursday, between two Monday slots
 UPTIME = 3 * 86400.0
 
 
@@ -41,6 +42,19 @@ def monitor() -> heartbeat.HeartbeatMonitor:
 def stamp(text: str) -> float:
     """Read a local wall-clock time, "2026-07-20 09:00", as a Unix timestamp."""
     return datetime.strptime(text, "%Y-%m-%d %H:%M").astimezone().timestamp()
+
+
+@pytest.fixture
+def frozen_now(monkeypatch: pytest.MonkeyPatch) -> float:
+    """Pin the clock that render_observe and ``HeartbeatState.__str__`` read directly.
+
+    Those two take no ``now``: their signatures come from the spec interface, so unlike
+    ``step`` they call ``time.time()`` themselves. Without this, whether a stored state
+    reads as owed depends on the day the suite happens to run.
+    """
+    now = stamp(NOW)
+    monkeypatch.setattr(heartbeat.time, "time", lambda: now)
+    return now
 
 
 def step(
@@ -310,13 +324,13 @@ def test_state_str_reports_a_pending_heartbeat_and_its_failures() -> None:
 
 
 def test_render_observe_adds_the_schedule_and_the_probe_to_the_state(
-    monitor: heartbeat.HeartbeatMonitor,
+    monitor: heartbeat.HeartbeatMonitor, frozen_now: float
 ) -> None:
     """The dry run is the state's own report plus the schedule and the uptime."""
-    st = heartbeat.HeartbeatState(last_sent=stamp("2026-07-20 09:00"))
+    st = heartbeat.HeartbeatState(last_sent=monitor._previous_slot(frozen_now))
     rendered = monitor.render_observe(UPTIME, st)
     assert "pending:   none" in rendered  # the state's own report, verbatim
     assert f"schedule:  {AT}" in rendered
-    assert "next slot:" in rendered
-    assert "due now:   no" in rendered
+    assert f"next slot: {heartbeat._stamp(monitor._next_slot(frozen_now))}" in rendered
+    assert "due now:   no" in rendered  # this slot's heartbeat has already gone out
     assert f"uptime:    {human_duration(UPTIME)}" in rendered
