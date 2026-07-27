@@ -285,3 +285,6 @@ bookkeeping does not advance on a failed delivery. See `tests/test_disk_monitor.
 - `monitors/disk.py`: the simple worked example.
 - `monitors/load/`: an advanced package example that reads `/proc/loadavg` and alerts on
   sustained per-core CPU saturation, with the probe split into `observe.py`.
+- `boff/`: a Bun Off bundle whose skill packages this guide, the house conventions, and
+  templates for a monitor's four files, plus a rule holding the invariants. Deploy it as
+  described in `boff/README.md`.

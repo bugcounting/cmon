@@ -230,6 +230,17 @@ See [MONITORS.md](MONITORS.md) for the guide. A spec is a Python file that subcl
 instance or a `build(config)` factory. Start from `monitors/disk.py`, the simple
 root-free example; `monitors/load/` is an advanced, multi-file one.
 
+If you write monitors with a coding agent, deploy the [`cmon-monitor`](boff/) bundle: it
+carries the contract, the house conventions, and templates for the probe, the spec, the
+tests, and the runbook. It installs with [Bun Off](https://github.com/atom-sw/bun-off), which
+covers Claude Code, OpenCode, and the Antigravity CLI:
+
+```bash
+uvx --from 'bun-off>=0.3.0' boff deploy https://github.com/bugcounting/cmon/boff --platform claude
+```
+
+See [boff/README.md](boff/README.md).
+
 ## Development ✅
 
 The project uses `uv`. Run the checks with:

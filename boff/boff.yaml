@@ -1,0 +1,27 @@
+meta:
+  name: cmon-monitor
+  description: "Write, test, and document a cmon monitor spec: a probe, a spec, stdlib-only tests, and an install runbook."
+  long_description: |
+    Everything a coding assistant needs to write a monitor for cmon. The skill carries the
+    contract, the house conventions, and templates for the four files a monitor is made of,
+    and it ends with a verification pass so a monitor is checked rather than assumed to work.
+    A companion rule keeps the invariants that are easy to break loaded at all times: the
+    probe must never import cmon, observe must have no side effects, and state must stay flat
+    and JSON-round-trippable.
+
+    Deploy it in the folder where you keep the monitor, which need not be inside a cmon
+    checkout.
+  version: "0.1.0"
+  author: bugcounting.net
+  homepage: https://github.com/bugcounting/cmon
+
+skills:
+  - cmon-monitor
+
+rules:
+  - cmon-monitor
+
+slash_commands:
+  # Claude Code invokes the skill directly; OpenCode gets an explicit entry point.
+  - name: cmon-monitor
+    available_on: [opencode]
