@@ -170,7 +170,8 @@ CONFIG_SKELETON: Final[str] = """\
 #
 # System scope only: the command and env_file must live OUTSIDE any user's home (e.g.
 # /usr/local/bin and /etc/cmon). The system dispatcher runs hardened with ProtectHome,
-# so a path under /home is invisible to it and every tick fails. Under the user scope a
+# so a path under /home is invisible to it and every tick fails (a monitor's
+# `cmon add --read-path` grant does not cover the notifier). Under the user scope a
 # path in your own home (as shown below) is fine.
 
 [notify]

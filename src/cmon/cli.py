@@ -12,6 +12,7 @@ import json
 import logging
 import shutil
 import sqlite3
+import subprocess
 import sys
 import time
 from collections.abc import Sequence
@@ -102,6 +103,48 @@ def _check_data_version(paths: Paths, force: bool) -> None:
     if not force:
         raise ConfigError(message)
     print(style.warn(f"{message} (proceeding: --force)"), file=sys.stderr)
+
+
+def _validate_read_paths(raw: Sequence[str], scope: Scope) -> list[Path]:
+    """Check the ``--read-path`` values of ``add`` and return them, without duplicates.
+
+    A grant only makes sense in the system scope, and only for a path the sandbox hides:
+    one under /home, /root, or /run/user. Raises ConfigError for anything else, before
+    the monitor is registered.
+    """
+    if not raw:
+        return []
+    if scope is not Scope.SYSTEM:
+        raise ConfigError(
+            "--read-path applies to the system scope only: the user dispatcher runs "
+            "unsandboxed and can already read your home"
+        )
+    paths: list[Path] = []
+    for value in raw:
+        # systemd splits BindReadOnlyPaths= on whitespace: such a path cannot be bound.
+        if any(char.isspace() for char in value):
+            raise ConfigError(f"--read-path cannot contain whitespace: {value!r}")
+        path = Path(value)
+        if not path.is_absolute() or ".." in path.parts:
+            raise ConfigError(f"--read-path must be absolute, without '..': {value}")
+        if not path.exists():
+            raise ConfigError(f"--read-path does not exist: {path}")
+        if not any(path.is_relative_to(home) for home in systemd.PROTECTED_HOMES):
+            raise ConfigError(
+                f"--read-path {path} is outside /home, /root, and /run/user, which the "
+                "system dispatcher can already read: drop it"
+            )
+        if path not in paths:
+            paths.append(path)
+    return paths
+
+
+def _delete_spec(spec: Path) -> None:
+    """Delete a monitor's copied spec: a package directory or a single file."""
+    if spec.is_dir():
+        shutil.rmtree(spec, ignore_errors=True)
+    else:
+        spec.unlink(missing_ok=True)
 
 
 # --- commands -------------------------------------------------------------------------
@@ -231,6 +274,7 @@ def cmd_add(args: argparse.Namespace) -> int:
         default_name = source.stem
     name = args.name or default_name
     config = _parse_config(args.config)
+    read_paths = _validate_read_paths(args.read_path or [], paths.scope)
 
     # Validate by loading it now, and read its default interval, so a broken spec is
     # rejected at registration rather than at the next tick.
@@ -266,6 +310,18 @@ def cmd_add(args: argparse.Namespace) -> int:
             next_due=now,
             created_at=now,
         )
+        grant = None
+        if read_paths:
+            # Grant after registering, and unregister if the grant fails, so no monitor
+            # runs without the access it was added with.
+            try:
+                grant = systemd.install_grant(name, read_paths)
+            except (OSError, subprocess.CalledProcessError) as exc:
+                db.remove_monitor(conn, name)
+                _delete_spec(dest)
+                raise ConfigError(
+                    f"cannot grant --read-path to {name!r}: {exc}"
+                ) from exc
     finally:
         conn.close()
     print(
@@ -273,6 +329,9 @@ def cmd_add(args: argparse.Namespace) -> int:
             f"registered {name!r} (every {human_duration(interval)}); spec at {dest}"
         )
     )
+    if grant is not None:
+        shown = ", ".join(str(path) for path in read_paths)
+        print(f"  read-only access to {shown} via {grant}")
     return 0
 
 
@@ -288,13 +347,12 @@ def cmd_remove(args: argparse.Namespace) -> int:
     if not removed:
         raise ConfigError(f"no monitor named {args.name!r}")
     if row is not None:
-        # spec_path is a package directory or a single file, per how it was added.
-        spec = Path(row.spec_path)
-        if spec.is_dir():
-            shutil.rmtree(spec, ignore_errors=True)
-        else:
-            spec.unlink(missing_ok=True)
+        _delete_spec(Path(row.spec_path))
     print(style.success(f"removed {args.name!r}"))
+    if paths.scope is Scope.SYSTEM:
+        grant = systemd.remove_grant(args.name)
+        if grant is not None:
+            print(f"  removed its read-only grant {grant}")
     return 0
 
 
@@ -630,6 +688,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         metavar="KEY=VALUE",
         help="per-monitor config (repeatable)",
+    )
+    add.add_argument(
+        "--read-path",
+        action="append",
+        metavar="PATH",
+        help="system scope: let the probe read PATH under /home, /root, or /run/user, "
+        "which the sandbox otherwise hides (repeatable)",
     )
     add.set_defaults(func=cmd_add)
 

@@ -32,9 +32,22 @@ administer another user's monitors, run as them: `sudo -u alice cmon --user stat
 `systemctl --user` timer, and needs no root, so you can skip the `sudo` install below.
 Choose `system` only when a monitor's probe itself needs root privileges: reading other
 users' processes, root-owned files, or host-wide state. The system dispatcher runs as root
-under a hardened `ProtectHome=yes` sandbox that cannot see any user's home, so it cannot run
-a `cmon` binary installed there: that is why the system-wide install puts the binary in a
+under a hardened sandbox (`ProtectHome=tmpfs`) that cannot see any user's home, so it cannot
+run a `cmon` binary installed there: that is why the system-wide install puts the binary in a
 root-owned location.
+
+**A system monitor that reads a user's home.** When a probe needs files under `/home`, `/root`,
+or `/run/user`, such as a tool installed in a user's home, grant that monitor read-only access
+when you register it, instead of relaxing the sandbox for every monitor:
+
+```bash
+sudo cmon add --name fauxprez --read-path /home/me fauxprez/
+systemctl cat cmon.service    # shows the grant as a drop-in, cmon.service.d/monitor-fauxprez.conf
+```
+
+The grant binds the path read-only into the dispatcher (`BindReadOnlyPaths=`) and takes effect
+at the next tick. `cmon remove` revokes it. Every monitor shares the dispatcher's sandbox, so
+the other monitors can read a granted path too: grant the narrowest directory that works.
 
 ## Install from scratch 📦
 
@@ -214,9 +227,9 @@ the command's environment. It is optional (a public ntfy topic needs no token); 
 `priority`, `tags`, and `identity` when set.
 
 **System scope: keep the command and `env_file` out of `/home`.** The system dispatcher
-runs under the hardened `ProtectHome=yes` sandbox described above, so it cannot see any
-user's home: a `notify.command` or `env_file` under `/home` is invisible to it and every
-tick fails. Put them in a system location instead:
+runs under the hardened sandbox described above, so it cannot see any user's home: a
+`notify.command` or `env_file` under `/home` is invisible to it and every tick fails.
+`--read-path` grants belong to monitors, not to the notifier. Put them in a system location instead:
 
 ```bash
 sudo install -m 0755 -o root -g root "$HOME/notify.command" /usr/local/bin/

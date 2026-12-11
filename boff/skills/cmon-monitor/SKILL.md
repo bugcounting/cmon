@@ -153,7 +153,8 @@ its exit code. The state machine is covered by `test_cases()` through `cmon test
 package folder and the polling cadence, then the steps to run the probe standalone with `-v`,
 install `cmon`, configure the notifier, `cmon add` the monitor, check it with
 `cmon list`/`state`/`observe`, and run `cmon test`. Document every `--config` key together with
-the reason for its default. Add `##` discussion sections after the runbook for anything a user
+the reason for its default. If the probe reads under a user's home and the monitor may run in
+the system scope, include `--read-path` in the system `cmon add` command. Add `##` discussion sections after the runbook for anything a user
 would otherwise get wrong: what counts as a problem, a known limitation, or how the monitor
 relates to an existing tool.
 

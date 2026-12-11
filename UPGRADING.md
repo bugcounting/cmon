@@ -52,6 +52,20 @@ sudo cmon setup --upgrade       # system scope
 `setup --upgrade` only touches the data root: it does not reinstall or re-enable the
 systemd timer.
 
+## When the dispatcher units change
+
+Some releases change the systemd units, not the data format, so no warning appears. Rerun
+`setup` (without `--upgrade`) to rewrite them. It keeps the per-monitor `--read-path` grants
+in `cmon.service.d`:
+
+```bash
+sudo cmon setup
+```
+
+Since `--read-path` arrived, the system unit sets `ProtectHome=tmpfs` instead of
+`ProtectHome=yes`. A system install whose unit is older ignores every grant until you rerun
+`setup`, because systemd cannot bind a path under `/home` while `ProtectHome=yes` is set.
+
 ## When a format change is severe
 
 The warning tells you to revise, not how far. For most bumps, editing `config.toml` and

@@ -408,3 +408,97 @@ def _read_state(name: str) -> dict:
         conn.close()
     assert row is not None
     return json.loads(row.state_json)
+
+
+@pytest.fixture
+def system_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Redirect the system scope, its unit directory, and the homes into tmp_path.
+
+    Returns the temporary home root, which stands in for /home.
+    """
+    root = tmp_path / "system"
+    paths = config_mod.Paths(
+        scope=config_mod.Scope.SYSTEM,
+        db_path=root / "var" / "cmon.db",
+        config_file=root / "etc" / "config.toml",
+        monitors_dir=root / "etc" / "monitors",
+    )
+    monkeypatch.setattr(cli, "paths_for", lambda _scope: paths)
+    monkeypatch.setattr(cli.systemd, "_unit_dir", lambda _scope: root / "units")
+    monkeypatch.setattr(
+        cli.systemd, "_systemctl", lambda _scope, *_args, check=True: None
+    )
+    home = tmp_path / "home"
+    (home / "me").mkdir(parents=True)
+    monkeypatch.setattr(cli.systemd, "PROTECTED_HOMES", (home,))
+    assert cli.main(["--system", "setup", "--no-service"]) == 0
+    return home
+
+
+def _grant(system_scope: Path, name: str) -> Path:
+    return (
+        system_scope.parent
+        / "system"
+        / "units"
+        / "cmon.service.d"
+        / f"monitor-{name}.conf"
+    )
+
+
+def test_add_read_path_grants_access_and_remove_revokes_it(system_scope: Path) -> None:
+    granted = system_scope / "me"
+    assert (
+        cli.main(
+            ["--system", "add", COUNTER, "--name", "c", "--read-path", str(granted)]
+        )
+        == 0
+    )
+    grant = _grant(system_scope, "c")
+    assert f"BindReadOnlyPaths=-{granted}" in grant.read_text()
+    assert cli.main(["--system", "remove", "c"]) == 0
+    assert not grant.exists()
+
+
+@pytest.mark.parametrize(
+    ("read_path", "reason"),
+    [
+        pytest.param("relative/me", "must be absolute", id="relative"),
+        pytest.param("{home}/ghost", "does not exist", id="missing"),
+        pytest.param("{home}/me/../me", "without '..'", id="dot-dot"),
+        pytest.param("{home}/me two", "whitespace", id="whitespace"),
+        pytest.param("{fixtures}", "can already read", id="outside-the-homes"),
+    ],
+)
+def test_add_rejects_a_bad_read_path_and_registers_nothing(
+    system_scope: Path, read_path: str, reason: str, capsys: pytest.CaptureFixture
+) -> None:
+    (system_scope / "me two").mkdir()
+    value = read_path.format(home=system_scope, fixtures=FIXTURES)
+    assert (
+        cli.main(["--system", "add", COUNTER, "--name", "c", "--read-path", value]) == 2
+    )
+    assert reason in capsys.readouterr().err
+    assert not _grant(system_scope, "c").exists()
+    assert cli.main(["--system", "remove", "c"]) == 2  # was never registered
+
+
+def test_add_rolls_back_when_the_grant_fails(
+    system_scope: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def failing(_name: str, _paths: object) -> Path:
+        raise OSError("read-only file system")
+
+    monkeypatch.setattr(cli.systemd, "install_grant", failing)
+    granted = str(system_scope / "me")
+    assert (
+        cli.main(["--system", "add", COUNTER, "--name", "c", "--read-path", granted])
+        == 2
+    )
+    assert cli.main(["--system", "remove", "c"]) == 2  # unregistered again
+    assert not (system_scope.parent / "system" / "etc" / "monitors" / "c.py").exists()
+
+
+def test_add_read_path_is_refused_in_the_user_scope(scope: Path) -> None:
+    user("setup", "--no-service")
+    assert user("add", COUNTER, "--name", "c", "--read-path", str(scope)) == 2
+    assert user("remove", "c") == 2  # was never registered

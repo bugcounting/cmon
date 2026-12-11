@@ -148,6 +148,10 @@ cmon remove thing                                    # unregister and delete the
 - `--system` acts on `/var/lib/cmon` and `/etc/cmon`; `--user` on the invoking user's data
   root, which is the default when not root. A monitor that must act as root (a shutdown, a
   privileged read) needs the system scope.
+- The system dispatcher's sandbox hides `/home`, `/root`, and `/run/user`. A probe that reads
+  there under the system scope needs `cmon add --read-path DIR` for each directory: a
+  read-only grant that `cmon remove` revokes. `cmon observe` from a shell does not run in the
+  sandbox, so it passes while every tick fails without the grant.
 - Intervals parse as `30s`, `5m`, `6h`, `2d`, `1w`, or a compound like `1h30m`. A bare integer
   is seconds.
 

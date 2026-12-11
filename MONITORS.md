@@ -220,6 +220,15 @@ cmon --user state disk       # show the stored state and last run
 spec after `add` does not update the registered copy: `cmon` copies the file into its own
 directory at `add` time. Re-register with `remove` then `add` to pick up changes.
 
+A system-scope monitor whose probe reads under `/home`, `/root`, or `/run/user` fails at
+every tick, because the dispatcher's sandbox hides those directories, even though `observe`
+from your shell works. Register it with `--read-path` for each directory it reads, and say
+so in its install runbook:
+
+```bash
+sudo cmon add --name fauxprez --read-path /home/me fauxprez/
+```
+
 ## Splitting a monitor into a package
 
 When a monitor grows past one file (a substantial `observe` probe is the usual reason),
