@@ -1,6 +1,6 @@
 ---
 name: cmon-monitor
-description: Write, test, and document a cmon monitor spec: a standalone probe module, monitor.py, a stdlib-only test script, and an install runbook. Use when creating a new cmon monitor, changing an existing one, or reviewing a monitor against cmon's contract.
+description: "Write, test, and document a cmon monitor spec: a standalone probe module, monitor.py, a stdlib-only test script, and an install runbook. Use when creating a new cmon monitor, changing an existing one, or reviewing a monitor against cmon's contract."
 ---
 
 # cmon monitor spec
